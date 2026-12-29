@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlantCare Cloud</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f9; color: #1f2937; }
+    header { background: #0f172a; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .container { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
+    .kpi strong { font-size: 24px; display: block; color: #0f172a; margin-top: 4px; }
+    label { display: block; font-size: 13px; color: #334155; margin-top: 6px; }
+    input, select, textarea, button { width: 100%; padding: 10px; margin-top: 4px; margin-bottom: 10px; border-radius: 8px; border: 1px solid #cbd5e1; box-sizing: border-box; font-size: 14px; }
+    button { background: #0284c7; color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #475569; width: auto; padding: 8px 14px; margin: 0; }
+    button.complete-btn { background: #15803d; width: auto; padding: 6px 12px; margin: 0; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 8px; text-align: right; }
+    .table-wrap { overflow-x: auto; }
+    .hidden { display: none; }
+    .msg { padding: 10px 12px; border-radius: 8px; background: #fee2e2; color: #991b1b; margin-bottom: 12px; }
+    .ok { background: #dcfce7; color: #166534; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>PlantCare Cloud</strong> <span id="userBadge" style="font-size:12px;opacity:.85;"></span></div>
+    <button id="logoutBtn" class="secondary hidden" onclick="logout()">خروج</button>
+  </header>
+
+  <div class="container">
+    <div id="alertBox" class="msg hidden"></div>
+
+    <!-- شاشة الدخول -->
+    <div id="authCard" class="card" style="max-width:420px;margin:40px auto;">
+      <h2>تسجيل الدخول</h2>
+      <label for="email">البريد الإلكتروني</label>
+      <input id="email" type="email" placeholder="name@company.com" />
+      <label for="password">كلمة المرور</label>
+      <input id="password" type="password" placeholder="••••••••" />
+      <button onclick="login()">دخول</button>
+    </div>
+
+    <!-- التطبيق بعد الدخول -->
+    <div id="appSection" class="hidden">
+      <div class="card">
+        <h3>ملخص التشغيل</h3>
+        <div class="grid">
+          <div class="kpi"><span>المحطات</span><strong id="kpiStations">0</strong></div>
+          <div class="kpi"><span>المعدات</span><strong id="kpiEquipment">0</strong></div>
+          <div class="kpi"><span>مهام مفتوحة</span><strong id="kpiTasks">0</strong></div>
+          <div class="kpi"><span>أحداث سجل الحياة</span><strong id="kpiLifecycle">0</strong></div>
+        </div>
+      </div>
+
+      <div id="formsRow" class="grid-2">
+        <div class="card">
+          <h3>إضافة محطة</h3>
+          <input id="stationName" placeholder="اسم المحطة (مثال: Ammonia Station)" />
+          <input id="stationCode" placeholder="كود المحطة (مثال: ST-01)" />
+          <button onclick="addStation()">حفظ المحطة</button>
+        </div>
+
+        <div class="card">
+          <h3>إضافة معدة</h3>
+          <select id="eqStation"></select>
+          <input id="eqName" placeholder="اسم المعدة (مثال: Compressor 01)" />
+          <input id="eqCode" placeholder="كود المعدة (مثال: CMP-01)" />
+          <select id="eqType">
+            <option value="compressor">Compressor</option>
+            <option value="condenser">Condenser</option>
+            <option value="pump">Pump</option>
+            <option value="evaporator">Evaporator</option>
+          </select>
+          <input id="eqRefrigerant" placeholder="الوسيط (مثال: R717 أو Freon)" />
+          <button onclick="addEquipment()">حفظ المعدة</button>
+        </div>
+
+        <div class="card">
+          <h3>إضافة مهمة يومية</h3>
+          <select id="taskEquipment"></select>
+          <input id="taskDate" type="date" />
+          <input id="taskNotes" placeholder="وصف المهمة / ملاحظات" />
+          <button onclick="addTask()">إضافة مهمة</button>
+        </div>
+
+        <div class="card">
+          <h3>تسجيل قراءة تشغيل</h3>
+          <select id="logEquipment"></select>
+          <select id="logShift">
+            <option value="morning">وردية صباحية</option>
+            <option value="night">وردية مسائية</option>
+          </select>
+          <input id="suctionPressure" type="number" step="any" placeholder="ضغط السحب (Suction Pressure)" />
+          <input id="dischargeTemp" type="number" step="any" placeholder="حرارة الطرد (Discharge Temp)" />
+          <button onclick="addOperatingLog()">حفظ القراءة</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>المهام اليومية</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>التاريخ</th><th>المعدة</th><th>الحالة</th><th>ملاحظات</th><th>إجراء</th></tr></thead>
+            <tbody id="tasksTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>المعدات</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>الوسيط</th><th>الحالة</th></tr></thead>
+            <tbody id="equipmentTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>سجل حياة المعدة (آخر الأحداث)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>التاريخ</th><th>النوع</th><th>العنوان</th><th>التكلفة</th></tr></thead>
+            <tbody id="lifecycleTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://qqketcueesxvyusfrjhd.supabase.co';
+    const SUPABASE_KEY = 'Sb_publishable_aSJ1-0jc8tinmzccekg9Gw_xLFrt8vS';
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let currentProfile = null;
+    let isViewer = false;
+
+    document.getElementById('taskDate').valueAsDate = new Date();
+
+    function showAlert(text, ok = false) {
+      const box = document.getElementById('alertBox');
+      box.textContent = text;
+      box.className = ok ? 'msg ok' : 'msg';
+      box.classList.remove('hidden');
+    }
+
+    async function login() {
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return showAlert(error.message);
+      document.getElementById('alertBox').classList.add('hidden');
+      await initApp();
+    }
+
+    async function logout() {
+      await sb.auth.signOut();
+      location.reload();
+    }
+
+    async function initApp() {
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) return;
+
+      const { data: profile, error } = await sb.from('profiles').select('*').eq('id', user.id).single();
+      if (error) return showAlert('تعذر جلب ملف المستخدم: ' + error.message);
+      currentProfile = profile;
+      isViewer = profile.role === 'viewer';
+
+      document.getElementById('authCard').classList.add('hidden');
+      document.getElementById('appSection').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      document.getElementById('userBadge').textContent = `| ${profile.full_name} (${profile.role})`;
+
+      if (isViewer) {
+        document.getElementById('formsRow').classList.add('hidden');
+      }
+      await loadDashboard();
+    }
+
+    async function loadDashboard() {
+      const [stationsRes, equipmentRes, tasksRes, lifecycleRes] = await Promise.all([
+        sb.from('stations').select('id, name, code'),
+        sb.from('equipment').select('id, code, name, equipment_type, refrigerant, status'),
+        sb.from('daily_tasks').select('id, due_date, status, notes, equipment_id').order('due_date', { ascending: false }).limit(30),
+        sb.from('equipment_lifecycle').select('event_date, event_type, title, cost').order('event_date', { ascending: false }).limit(20)
+      ]);
+
+      const stationsList = stationsRes.data ?? [];
+      const eqList = equipmentRes.data ?? [];
+      const tasksList = tasksRes.data ?? [];
+      const lcList = lifecycleRes.data ?? [];
+
+      const eqMap = Object.fromEntries(eqList.map(e => [e.id, `${e.code} - ${e.name}`]));
+
+      document.getElementById('kpiStations').textContent = stationsList.length;
+      document.getElementById('kpiEquipment').textContent = eqList.length;
+      document.getElementById('kpiTasks').textContent = tasksList.filter(t => t.status !== 'completed').length;
+      document.getElementById('kpiLifecycle').textContent = lcList.length;
+
+      document.getElementById('eqStation').innerHTML =
+        '<option value="">بدون محطة</option>' +
+        stationsList.map(s => `<option value="${s.id}">${s.code ? s.code + ' - ' : ''}${s.name}</option>`).join('');
+
+      const eqOptions = eqList.map(e => `<option value="${e.id}">${e.code} - ${e.name}</option>`).join('');
+      document.getElementById('taskEquipment').innerHTML = eqOptions || '<option value="">أضف معدة أولاً</option>';
+      document.getElementById('logEquipment').innerHTML = eqOptions || '<option value="">أضف معدة أولاً</option>';
+
+      document.getElementById('equipmentTable').innerHTML = eqList.map(e =>
+        `<tr><td>${e.code}</td><td>${e.name}</td><td>${e.equipment_type}</td><td>${e.refrigerant ?? '-'}</td><td>${e.status}</td></tr>`
+      ).join('') || '<tr><td colspan="5">لا توجد معدات بعد</td></tr>';
+
+      document.getElementById('tasksTable').innerHTML = tasksList.map(t => {
+        const actionBtn = (t.status !== 'completed' && !isViewer)
+          ? `<button class="complete-btn" onclick="completeTask('${t.id}')">إتمام</button>`
+          : '-';
+        return `<tr><td>${t.due_date}</td><td>${eqMap[t.equipment_id] ?? t.equipment_id}</td><td>${t.status}</td><td>${t.notes ?? '-'}</td><td>${actionBtn}</td></tr>`;
+      }).join('') || '<tr><td colspan="5">لا توجد مهام</td></tr>';
+
+      document.getElementById('lifecycleTable').innerHTML = lcList.map(l =>
+        `<tr><td>${l.event_date}</td><td>${l.event_type}</td><td>${l.title}</td><td>${l.cost ?? 0}</td></tr>`
+      ).join('') || '<tr><td colspan="4">لا توجد أحداث مسجلة</td></tr>';
+    }
+
+    async function addStation() {
+      const name = document.getElementById('stationName').value.trim();
+      const code = document.getElementById('stationCode').value.trim();
+      if (!name) return showAlert('أدخل اسم المحطة');
+
+      const { error } = await sb.from('stations').insert({
+        company_id: currentProfile.company_id,
+        name,
+        code: code || null
+      });
+      if (error) return showAlert(error.message);
+      document.getElementById('stationName').value = '';
+      document.getElementById('stationCode').value = '';
+      showAlert('تمت إضافة المحطة', true);
+      await loadDashboard();
+    }
+
+    async function addEquipment() {
+      const station_id = document.getElementById('eqStation').value || null;
+      const name = document.getElementById('eqName').value.trim();
+      const code = document.getElementById('eqCode').value.trim();
+      const equipment_type = document.getElementById('eqType').value;
+      const refrigerant = document.getElementById('eqRefrigerant').value.trim() || null;
+
+      if (!name || !code) return showAlert('أدخل اسم المعدة وكودها');
+
+      const { error } = await sb.from('equipment').insert({
+        company_id: currentProfile.company_id,
+        station_id,
+        name,
+        code,
+        equipment_type,
+        refrigerant
+      });
+      if (error) return showAlert(error.message);
+      document.getElementById('eqName').value = '';
+      document.getElementById('eqCode').value = '';
+      document.getElementById('eqRefrigerant').value = '';
+      showAlert('تمت إضافة المعدة', true);
+      await loadDashboard();
+    }
+
+    async function addTask() {
+      const equipment_id = document.getElementById('taskEquipment').value;
+      const due_date = document.getElementById('taskDate').value;
+      const notes = document.getElementById('taskNotes').value.trim() || 'مهمة صيانة وقائية';
+      if (!equipment_id || !due_date) return showAlert('اختر المعدة والتاريخ');
+
+      const { error } = await sb.from('daily_tasks').insert({
+        company_id: currentProfile.company_id,
+        equipment_id,
+        assigned_to: currentProfile.id,
+        due_date,
+        notes
+      });
+      if (error) return showAlert(error.message);
+      document.getElementById('taskNotes').value = '';
+      showAlert('تمت إضافة المهمة', true);
+      await loadDashboard();
+    }
+
+    async function completeTask(taskId) {
+      const { error } = await sb.from('daily_tasks').update({
+        status: 'completed',
+        completed_by: currentProfile.id,
+        completed_at: new Date().toISOString()
+      }).eq('id', taskId);
+
+      if (error) return showAlert(error.message);
+      showAlert('تم إتمام المهمة وترحيلها إلى سجل حياة المعدة', true);
+      await loadDashboard();
+    }
+
+    async function addOperatingLog() {
+      const equipment_id = document.getElementById('logEquipment').value;
+      const shift = document.getElementById('logShift').value;
+      const readings = {
+        suction_pressure: Number(document.getElementById('suctionPressure').value || 0),
+        discharge_temp: Number(document.getElementById('dischargeTemp').value || 0)
+      };
+      if (!equipment_id) return showAlert('أضف معدة أولاً');
+
+      const { error } = await sb.from('operating_logs').insert({
+        company_id: currentProfile.company_id,
+        equipment_id,
+        shift,
+        readings,
+        recorded_by: currentProfile.id
+      });
+      if (error) return showAlert(error.message);
+      showAlert('تم حفظ قراءة التشغيل', true);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
